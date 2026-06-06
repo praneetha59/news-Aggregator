@@ -1,18 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import _ from 'lodash';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
+import sortBy from 'lodash/sortBy';
 import './App.css';
 
-function ArticleItem({ article }) {
-  // Expensive computation on every render
-  const formattedDate = new Date(article.time * 1000).toLocaleString();
-
-  return (
-    <div className="article-item" data-testid="article-item">
-      <h3><a href={article.url} target="_blank" rel="noopener noreferrer">{article.title}</a></h3>
-      <p>Score: {article.score} | By: {article.by} | Time: {formattedDate}</p>
-    </div>
-  );
-}
+// Code splitting
+const ArticleList = lazy(() => import('./ArticleList'));
 
 function App() {
   const [articles, setArticles] = useState([]);
@@ -27,16 +18,13 @@ function App() {
         const response = await fetch('https://hacker-news.firebaseio.com/v0/topstories.json');
         const storyIds = await response.json();
         
-        const stories = [];
-        // Anti-pattern: sequential fetching in a loop
-        for (const id of storyIds.slice(0, 500)) {
-          const storyResp = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`);
-          const storyData = await storyResp.json();
-          if (storyData) {
-            stories.push(storyData);
-          }
-        }
-        setArticles(stories);
+        // Optimization: Parallel fetch with Promise.all
+        const fetchPromises = storyIds.slice(0, 500).map(id => 
+          fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`).then(res => res.json())
+        );
+        
+        const storiesData = await Promise.all(fetchPromises);
+        setArticles(storiesData.filter(Boolean));
       } catch (err) {
         console.error(err);
       } finally {
@@ -47,18 +35,30 @@ function App() {
     fetchAllStories();
   }, []);
 
-  const filteredArticles = articles.filter(a => a.title?.toLowerCase().includes(filter.toLowerCase()));
-  const sortedArticles = sortAsc ? _.sortBy(filteredArticles, 'score') : _.sortBy(filteredArticles, 'score').reverse();
+  const filteredArticles = useMemo(() => {
+    return articles.filter(a => a.title?.toLowerCase().includes(filter.toLowerCase()));
+  }, [articles, filter]);
+
+  const sortedArticles = useMemo(() => {
+    const sorted = sortBy(filteredArticles, 'score');
+    return sortAsc ? sorted : sorted.reverse();
+  }, [filteredArticles, sortAsc]);
 
   return (
     <div className="App">
       <header>
         <h1>Hacker News Aggregator</h1>
-        {/* Anti-pattern: Large unoptimized hero image */}
+        {/* Optimized Hero Image */}
         <img 
-          src="https://images.unsplash.com/photo-1504711434969-e33886168f5c?q=80&w=4000&auto=format&fit=crop" 
+          src="https://images.unsplash.com/photo-1504711434969-e33886168f5c?q=80&w=1200&auto=format&fit=crop" 
+          srcSet="https://images.unsplash.com/photo-1504711434969-e33886168f5c?q=80&w=600&auto=format&fit=crop 600w,
+                  https://images.unsplash.com/photo-1504711434969-e33886168f5c?q=80&w=1200&auto=format&fit=crop 1200w"
+          sizes="(max-width: 600px) 100vw, 1200px"
           alt="News Hero"
           data-testid="hero-image"
+          width="1200"
+          height="800"
+          loading="eager"
         />
       </header>
       
@@ -75,13 +75,11 @@ function App() {
           </button>
         </div>
 
-        {loading && <p>Loading articles slowly (intentional)...</p>}
+        {loading && <p>Loading articles quickly (parallelized)...</p>}
 
-        <div className="article-list" data-testid="article-list">
-          {sortedArticles.map((article, index) => (
-            <ArticleItem key={article.id || index} article={article} />
-          ))}
-        </div>
+        <Suspense fallback={<div>Loading Article List...</div>}>
+          <ArticleList articles={sortedArticles} />
+        </Suspense>
       </main>
     </div>
   );
