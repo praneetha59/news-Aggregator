@@ -1,122 +1,90 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import React, { useState, useEffect } from 'react';
+import _ from 'lodash';
+import './App.css';
 
-function App() {
-  const [count, setCount] = useState(0)
+function ArticleItem({ article }) {
+  // Expensive computation on every render
+  const formattedDate = new Date(article.time * 1000).toLocaleString();
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+    <div className="article-item" data-testid="article-item">
+      <h3><a href={article.url} target="_blank" rel="noopener noreferrer">{article.title}</a></h3>
+      <p>Score: {article.score} | By: {article.by} | Time: {formattedDate}</p>
+    </div>
+  );
 }
 
-export default App
+function App() {
+  const [articles, setArticles] = useState([]);
+  const [filter, setFilter] = useState('');
+  const [sortAsc, setSortAsc] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const fetchAllStories = async () => {
+      setLoading(true);
+      try {
+        const response = await fetch('https://hacker-news.firebaseio.com/v0/topstories.json');
+        const storyIds = await response.json();
+        
+        const stories = [];
+        // Anti-pattern: sequential fetching in a loop
+        for (const id of storyIds.slice(0, 500)) {
+          const storyResp = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`);
+          const storyData = await storyResp.json();
+          if (storyData) {
+            stories.push(storyData);
+          }
+        }
+        setArticles(stories);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchAllStories();
+  }, []);
+
+  const filteredArticles = articles.filter(a => a.title?.toLowerCase().includes(filter.toLowerCase()));
+  const sortedArticles = sortAsc ? _.sortBy(filteredArticles, 'score') : _.sortBy(filteredArticles, 'score').reverse();
+
+  return (
+    <div className="App">
+      <header>
+        <h1>Hacker News Aggregator</h1>
+        {/* Anti-pattern: Large unoptimized hero image */}
+        <img 
+          src="https://images.unsplash.com/photo-1504711434969-e33886168f5c?q=80&w=4000&auto=format&fit=crop" 
+          alt="News Hero"
+          data-testid="hero-image"
+        />
+      </header>
+      
+      <main>
+        <div className="controls">
+          <input 
+            type="text" 
+            placeholder="Filter by title..." 
+            value={filter}
+            onChange={e => setFilter(e.target.value)}
+          />
+          <button onClick={() => setSortAsc(!sortAsc)}>
+            Sort by Score {sortAsc ? '(Asc)' : '(Desc)'}
+          </button>
+        </div>
+
+        {loading && <p>Loading articles slowly (intentional)...</p>}
+
+        <div className="article-list" data-testid="article-list">
+          {sortedArticles.map((article, index) => (
+            <ArticleItem key={article.id || index} article={article} />
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default App;
