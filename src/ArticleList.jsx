@@ -10,7 +10,7 @@ const dateFormatter = new Intl.DateTimeFormat('en-US', {
   second: 'numeric'
 });
 
-const ArticleItem = memo(({ article, style }) => {
+const ArticleItem = memo(({ article }) => {
   const formattedDate = useMemo(() => {
     return dateFormatter.format(new Date(article.time * 1000));
   }, [article.time]);
@@ -19,7 +19,6 @@ const ArticleItem = memo(({ article, style }) => {
     <div 
       className="article-item" 
       data-testid="article-item"
-      style={style}
     >
       <h3><a href={article.url} target="_blank" rel="noopener noreferrer">{article.title}</a></h3>
       <p>Score: {article.score} | By: {article.by} | Time: {formattedDate}</p>
@@ -56,18 +55,20 @@ const ArticleList = ({ articles }) => {
         {virtualizer.getVirtualItems().map((virtualRow) => {
           const article = articles[virtualRow.index];
           return (
-            <ArticleItem 
-              key={article.id} 
-              article={article} 
+            <div
+              key={article.id}
+              ref={virtualizer.measureElement}
+              data-index={virtualRow.index}
               style={{
                 position: 'absolute',
                 top: 0,
                 left: 0,
                 width: '100%',
-                height: `${virtualRow.size}px`,
                 transform: `translateY(${virtualRow.start}px)`,
               }}
-            />
+            >
+              <ArticleItem article={article} />
+            </div>
           );
         })}
       </div>
